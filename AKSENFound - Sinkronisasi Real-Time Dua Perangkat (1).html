@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AKSENFound - Portal Barang Hilang & Ditemukan (SMAK 7 PENABUR)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        [x-cloak] { display: none !important; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="h-full text-slate-800 antialiased flex flex-col" x-data="lostAndFoundApp()">
+
+    <!-- Toast Notification System -->
+    <div class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+        <template x-for="toast in toasts" :key="toast.id">
+            <div x-show="toast.visible" 
+                 x-transition:enter="transition ease-out duration-300 transform translate-y-2 opacity-0"
+                 x-transition:enter-start="translate-y-2 opacity-0"
+                 x-transition:enter-end="translate-y-0 opacity-100"
+                 x-transition:leave="transition ease-in duration-200 transform translate-y-2 opacity-0"
+                 class="pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3">
+                <i :class="{
+                    'fa-solid fa-circle-check text-emerald-400': toast.type === 'success',
+                    'fa-solid fa-circle-info text-sky-400': toast.type === 'info',
+                    'fa-solid fa-triangle-exclamation text-amber-400': toast.type === 'warning',
+                    'fa-solid fa-circle-xmark text-rose-400': toast.type === 'error'
+                }" class="text-lg"></i>
+                <div class="flex-1 text-xs sm:text-sm font-medium" x-text="toast.message"></div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 gap-2">
+                <!-- Brand / Logo -->
+                <div class="flex items-center gap-3 cursor-pointer shrink-0" @click="activeTab = 'all'; clearFilters()">
+                    <div class="bg-orange-500 hover:bg-orange-600 text-white p-2 rounded-xl shadow-md flex items-center justify-center w-10 h-10 transition-colors">
+                        <i class="fa-solid fa-compass text-xl"></i>
+                    </div>
+                    <div>
+                        <span class="text-xl font-bold bg-gradient-to-r from-orange-500 to-amber-600 bg-clip-text text-transparent">AKSENFound</span>
+                        <span class="hidden lg:inline-block text-xs font-semibold px-2 py-0.5 bg-orange-50 text-orange-700 rounded-full ml-2">SMAK 7 PENABUR Jakarta</span>
+                    </div>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <nav class="hidden md:flex space-x-1">
+                    <button type="button" @click="activeTab = 'all'" :class="activeTab === 'all' ? 'bg-orange-50 text-orange-700 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'" class="px-3.5 py-2 rounded-lg text-sm transition-all duration-150">
+                        Semua Barang
+                    </button>
+                    <button type="button" @click="activeTab = 'lost'" :class="activeTab === 'lost' ? 'bg-rose-50 text-rose-700 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'" class="px-3.5 py-2 rounded-lg text-sm transition-all duration-150 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                        Barang Hilang
+                    </button>
+                    <button type="button" @click="activeTab = 'found'" :class="activeTab === 'found' ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'" class="px-3.5 py-2 rounded-lg text-sm transition-all duration-150 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        Barang Ditemukan
+                    </button>
+                    <button type="button" @click="activeTab = 'my_activity'" :class="activeTab === 'my_activity' ? 'bg-orange-50 text-orange-700 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'" class="px-3.5 py-2 rounded-lg text-sm transition-all duration-150 relative">
+                        Aktivitas Saya
+                    </button>
+                </nav>
+
+                <!-- Live Sync Status & Action Buttons -->
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="isSyncModalOpen = true"
+                            class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all"
+                            :class="syncMode === 'cloud' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'"
+                            title="Pengaturan Ruang Sinkronisasi & Status Online">
+                        <span class="w-2 h-2 rounded-full animate-pulse" :class="syncMode === 'cloud' ? 'bg-emerald-500' : 'bg-sky-500'"></span>
+                        <span x-text="syncMode === 'cloud' ? 'Online Cloud' : 'Sinkron Ruang'"></span>
+                        <span class="font-bold opacity-80" x-text="'(' + workspaceCode + ')'"></span>
+                    </button>
+                    <button type="button" @click="handleAdminButtonClick()" class="bg-slate-800 hover:bg-slate-900 text-white font-medium px-3.5 py-2 rounded-xl shadow-sm transition-all flex items-center gap-2 text-xs sm:text-sm relative">
+                        <i class="fa-solid" :class="isAdminAuthenticated ? 'fa-shield-check text-emerald-400' : 'fa-user-shield text-amber-400'"></i>
+                        <span class="hidden sm:inline">Panel Admin / Guru</span>
+                        <span class="sm:hidden">Admin</span>
+                        <template x-if="pendingClaimsCount > 0">
+                            <span class="px-1.5 py-0.5 text-[11px] font-bold bg-amber-500 text-slate-950 rounded-full leading-none" x-text="pendingClaimsCount"></span>
+                        </template>
+                    </button>
+                    <button type="button" @click="openReportModal()" class="bg-orange-500 hover:bg-orange-600 text-white font-medium px-3.5 sm:px-4 py-2 rounded-xl shadow-sm hover:shadow-orange-200 hover:shadow-lg transition-all flex items-center gap-2 text-xs sm:text-sm">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Laporkan Barang</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Navigation Row -->
+        <div class="md:hidden border-t border-slate-200 bg-slate-50 flex justify-around p-1.5 text-xs">
+            <button type="button" @click="activeTab = 'all'" :class="activeTab === 'all' ? 'bg-white text-orange-600 shadow-sm font-semibold' : 'text-slate-600'" class="px-2.5 py-1.5 rounded-md flex-1 text-center">Semua</button>
+            <button type="button" @click="activeTab = 'lost'" :class="activeTab === 'lost' ? 'bg-white text-rose-700 shadow-sm font-semibold' : 'text-slate-600'" class="px-2.5 py-1.5 rounded-md flex-1 text-center">Hilang</button>
+            <button type="button" @click="activeTab = 'found'" :class="activeTab === 'found' ? 'bg-white text-emerald-700 shadow-sm font-semibold' : 'text-slate-600'" class="px-2.5 py-1.5 rounded-md flex-1 text-center">Ditemukan</button>
+            <button type="button" @click="activeTab = 'my_activity'" :class="activeTab === 'my_activity' ? 'bg-white text-orange-600 shadow-sm font-semibold' : 'text-slate-600'" class="px-2.5 py-1.5 rounded-md flex-1 text-center">Aktivitas Saya</button>
+            <button type="button" @click="isSyncModalOpen = true" class="px-2.5 py-1.5 rounded-md text-sky-700 font-semibold flex items-center justify-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>Live</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- My Activity View -->
+        <template x-if="activeTab === 'my_activity'">
+            <div class="space-y-6">
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-900">Aktivitas & Riwayat Saya</h2>
+                        <p class="text-xs text-slate-500 mt-1">Pantau laporan barang yang Anda buat dan status klaim kepemilikan Anda secara real-time.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" @click="isSyncModalOpen = true" class="px-3.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold rounded-xl transition-all">
+                            <i class="fa-solid fa-wifi mr-1"></i> Ruang: <span x-text="workspaceCode"></span>
+                        </button>
+                        <button type="button" @click="resetDemoData()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all">
+                            <i class="fa-solid fa-rotate-right mr-1"></i> Reset Data Contoh
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- User Reports -->
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i class="fa-solid fa-file-lines text-orange-500"></i>
+                            Laporan Saya (<span x-text="userReports.length"></span>)
+                        </h3>
+                        <template x-if="userReports.length === 0">
+                            <p class="text-xs text-slate-400 italic py-4">Anda belum membuat laporan barang hilang atau temuan.</p>
+                        </template>
+                        <div class="space-y-3" x-show="userReports.length > 0">
+                            <template x-for="rep in userReports" :key="rep.id">
+                                <div class="p-3 border border-slate-200 rounded-xl bg-slate-50 flex items-center justify-between gap-3 text-xs">
+                                    <div>
+                                        <p class="font-bold text-slate-800" x-text="rep.title"></p>
+                                        <p class="text-slate-500" x-text="rep.category + ' • ' + formatDate(rep.date)"></p>
+                                    </div>
+                                    <span class="px-2.5 py-1 rounded-full font-semibold"
+                                          :class="rep.type === 'lost' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'"
+                                          x-text="rep.type === 'lost' ? 'Hilang' : 'Ditemukan'"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- User Claims -->
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                            <i class="fa-solid fa-hand-holding text-orange-500"></i>
+                            Riwayat Klaim Saya (<span x-text="userClaims.length"></span>)
+                        </h3>
+                        <template x-if="userClaims.length === 0">
+                            <p class="text-xs text-slate-400 italic py-4">Belum ada pengajuan klaim barang yang tercatat.</p>
+                        </template>
+                        <div class="space-y-3" x-show="userClaims.length > 0">
+                            <template x-for="claim in userClaims" :key="claim.id">
+                                <div class="p-3.5 border border-slate-200 rounded-xl bg-slate-50 text-xs space-y-2">
+                                    <div class="flex justify-between items-start gap-2 font-bold text-slate-800">
+                                        <span x-text="claim.itemTitle"></span>
+                                        <span class="px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1 shrink-0 text-[11px]"
+                                              :class="{
+                                                  'bg-amber-100 text-amber-800': claim.decision === 'pending',
+                                                  'bg-emerald-100 text-emerald-700': claim.decision === 'approved',
+                                                  'bg-rose-100 text-rose-700': claim.decision === 'declined'
+                                              }">
+                                            <i class="fa-solid" :class="{
+                                                'fa-clock': claim.decision === 'pending',
+                                                'fa-circle-check': claim.decision === 'approved',
+                                                'fa-circle-xmark': claim.decision === 'declined'
+                                            }"></i>
+                                            <span x-text="claim.decision === 'pending' ? 'Menunggu Verifikasi Guru' : (claim.decision === 'approved' ? 'Disetujui Guru' : 'Ditolak Guru')"></span>
+                                        </span>
+                                    </div>
+                                    <p class="text-slate-500" x-text="'Pengklaim: ' + claim.fullName + ' • ' + claim.contactInfo + ' (' + claim.dateSubmitted + ')'"></p>
+                                    <div class="flex gap-3 items-start bg-white p-2.5 rounded-lg border border-slate-100">
+                                        <template x-if="claim.proofImage">
+                                            <img :src="claim.proofImage" @click="openImagePreview(claim.proofImage)" alt="Bukti Kepemilikan" class="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0 cursor-zoom-in">
+                                        </template>
+                                        <div class="space-y-1 flex-1 min-w-0">
+                                            <p class="text-slate-700"><span class="font-semibold">Ciri Khusus:</span> <span x-text="claim.proofDetails"></span></p>
+                                            <template x-if="claim.extraNote">
+                                                <p class="text-slate-500 truncate"><span class="font-semibold">Catatan Tambahan:</span> <span x-text="claim.extraNote"></span></p>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Main Browse View -->
+        <template x-if="activeTab !== 'my_activity'">
+            <div class="space-y-6">
+
+                <!-- Search & Multi-Filter Panel -->
+                <div class="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+                    <!-- Search Input -->
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" 
+                               x-model="searchQuery" 
+                               placeholder="Cari barang berdasarkan nama, kata kunci, atau lokasi (contoh: 'AirPods', 'Perpustakaan', 'Kunci')..." 
+                               class="w-full pl-11 pr-10 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 text-sm transition-all">
+                        <button type="button" x-show="searchQuery" @click="searchQuery = ''" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <!-- Filters Row -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                        <!-- Category Filter -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Kategori</label>
+                            <select x-model="selectedCategory" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                                <option value="All">Semua Kategori</option>
+                                <template x-for="cat in categories" :key="cat">
+                                    <option :value="cat" x-text="cat"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <!-- Status Filter -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Status</label>
+                            <select x-model="selectedStatus" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                                <option value="All">Semua Status</option>
+                                <option value="Lost">Barang Hilang</option>
+                                <option value="Found">Barang Ditemukan</option>
+                                <option value="Pending">Menunggu Verifikasi Guru</option>
+                                <option value="Claimed">Selesai / Diklaim</option>
+                            </select>
+                        </div>
+
+                        <!-- Date Range Filter -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Rentang Waktu</label>
+                            <select x-model="selectedDateRange" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                                <option value="All">Semua Waktu</option>
+                                <option value="today">Hari Ini</option>
+                                <option value="week">7 Hari Terakhir</option>
+                                <option value="month">30 Hari Terakhir</option>
+                            </select>
+                        </div>
+
+                        <!-- Sort Order -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Urutkan</label>
+                            <select x-model="sortBy" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                                <option value="newest">Terbaru</option>
+                                <option value="oldest">Terlama</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Active Filter Badges & Reset -->
+                    <div x-show="hasActiveFilters()" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                        <span class="text-slate-400 font-medium">Filter Aktif:</span>
+                        
+                        <template x-if="selectedCategory !== 'All'">
+                            <span class="bg-orange-50 text-orange-700 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5">
+                                Kategori: <span x-text="selectedCategory"></span>
+                                <i class="fa-solid fa-xmark cursor-pointer hover:text-orange-900" @click="selectedCategory = 'All'"></i>
+                            </span>
+                        </template>
+
+                        <template x-if="selectedStatus !== 'All'">
+                            <span class="bg-orange-50 text-orange-700 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5">
+                                Status: <span x-text="selectedStatus === 'Lost' ? 'Barang Hilang' : (selectedStatus === 'Found' ? 'Barang Ditemukan' : (selectedStatus === 'Pending' ? 'Menunggu Verifikasi' : 'Diklaim'))"></span>
+                                <i class="fa-solid fa-xmark cursor-pointer hover:text-orange-900" @click="selectedStatus = 'All'"></i>
+                            </span>
+                        </template>
+
+                        <template x-if="selectedDateRange !== 'All'">
+                            <span class="bg-orange-50 text-orange-700 px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5">
+                                Waktu: <span x-text="selectedDateRange === 'today' ? 'Hari Ini' : (selectedDateRange === 'week' ? '7 Hari' : '30 Hari')"></span>
+                                <i class="fa-solid fa-xmark cursor-pointer hover:text-orange-900" @click="selectedDateRange = 'All'"></i>
+                            </span>
+                        </template>
+
+                        <button type="button" @click="clearFilters()" class="text-rose-600 hover:text-rose-800 font-medium underline ml-auto">
+                            Reset Semua Filter
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stats Summary Row -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 px-1">
+                    <div>
+                        Menampilkan <span class="font-bold text-slate-800" x-text="filteredItems.length"></span> barang
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-medium">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Hilang</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Ditemukan</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Verifikasi Guru</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span> Selesai</span>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div x-show="filteredItems.length === 0" class="bg-white rounded-2xl border border-slate-200 p-12 text-center my-8">
+                    <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
+                        <i class="fa-solid fa-box-open"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold text-slate-800">Tidak ada barang yang sesuai</h3>
+                    <p class="text-slate-500 text-sm mt-1 max-w-md mx-auto">Coba hapus beberapa kata kunci atau ubah filter untuk menemukan barang yang dicari.</p>
+                    <button type="button" @click="clearFilters()" class="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium transition-colors">
+                        Reset Filter
+                    </button>
+                </div>
+
+                <!-- Item Cards Grid View -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <template x-for="item in filteredItems" :key="item.id">
+                        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col group cursor-pointer"
+                             @click="openDetailModal(item)">
+                            
+                            <!-- Image Header & Badges -->
+                            <div class="relative h-48 bg-slate-100 overflow-hidden">
+                                <img :src="item.image" :alt="item.title" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                                
+                                <!-- Top Status Badge -->
+                                <div class="absolute top-3 left-3">
+                                    <span class="px-3 py-1 rounded-full text-xs font-bold shadow-md backdrop-blur-md flex items-center gap-1.5"
+                                          :class="{
+                                              'bg-rose-500/90 text-white': item.type === 'lost' && item.status !== 'Claimed' && item.status !== 'Pending',
+                                              'bg-emerald-500/90 text-white': item.type === 'found' && item.status !== 'Claimed' && item.status !== 'Pending',
+                                              'bg-amber-500/95 text-slate-950': item.status === 'Pending',
+                                              'bg-slate-800/90 text-white': item.status === 'Claimed'
+                                          }">
+                                        <i class="fa-solid text-[10px]" :class="{
+                                            'fa-triangle-exclamation': item.type === 'lost' && item.status !== 'Claimed' && item.status !== 'Pending',
+                                            'fa-circle-check': item.type === 'found' && item.status !== 'Claimed' && item.status !== 'Pending',
+                                            'fa-clock': item.status === 'Pending',
+                                            'fa-lock': item.status === 'Claimed'
+                                        }"></i>
+                                        <span x-text="item.status === 'Claimed' ? 'SELESAI' : (item.status === 'Pending' ? 'VERIFIKASI GURU' : (item.type === 'lost' ? 'HILANG' : 'DITEMUKAN'))"></span>
+                                    </span>
+                                </div>
+
+                                <!-- Category Badge -->
+                                <div class="absolute bottom-3 left-3">
+                                    <span class="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-white/90 text-slate-700 shadow-sm backdrop-blur-sm" x-text="item.category">
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Card Body -->
+                            <div class="p-4 flex-1 flex flex-col justify-between">
+                                <div>
+                                    <h3 class="font-bold text-slate-900 group-hover:text-orange-600 transition-colors line-clamp-1" x-text="item.title"></h3>
+                                    <p class="text-slate-500 text-xs mt-1 line-clamp-2" x-text="item.description"></p>
+                                </div>
+
+                                <div class="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-500">
+                                    <div class="flex items-center gap-2 truncate">
+                                        <i class="fa-solid fa-location-dot text-orange-500 w-3.5"></i>
+                                        <span class="truncate" x-text="item.location"></span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <i class="fa-regular fa-calendar text-orange-500 w-3.5"></i>
+                                        <span x-text="formatDate(item.date)"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card Footer Action -->
+                            <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-orange-600 group-hover:bg-orange-50/50 transition-colors">
+                                <span>Lihat Detail & Informasi</span>
+                                <i class="fa-solid fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-auto py-6">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p>© 2026 AKSENFound - SMAK 7 PENABUR Jakarta. Sinkronisasi Real-Time Dua Perangkat.</p>
+            <div class="flex items-center gap-4">
+                <a href="#" @click.prevent="activeTab = 'all'; clearFilters()" class="hover:underline">Beranda</a>
+                <a href="#" @click.prevent="activeTab = 'my_activity'" class="hover:underline">Aktivitas Saya</a>
+                <a href="#" @click.prevent="isSyncModalOpen = true" class="text-sky-600 font-medium hover:underline">Kode Ruang: <span x-text="workspaceCode"></span></a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- REAL-TIME SYNC & WORKSPACE MODAL -->
+    <div x-cloak x-show="isSyncModalOpen" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="sync-modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isSyncModalOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-xl">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-satellite-dish"></i>
+                        </div>
+                        <div>
+                            <h3 id="sync-modal-title" class="text-lg font-bold text-slate-900">Sinkronisasi Dua Perangkat (Real-Time)</h3>
+                            <p class="text-xs text-slate-500">Gunakan Kode Ruang yang sama di HP Siswa & HP/Laptop Guru.</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="isSyncModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <div class="p-6 space-y-4 text-xs">
+                    <div class="p-3.5 rounded-xl border flex items-center justify-between gap-3"
+                         :class="syncMode === 'cloud' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-sky-50 border-sky-200 text-sky-900'">
+                        <div>
+                            <p class="font-bold text-sm" x-text="syncMode === 'cloud' ? 'Status: Terhubung ke Firebase Cloud Firestore (Real-Time)' : 'Status: Mode Sinkronisasi Ruang Aktif (Otomatis)'"></p>
+                            <p class="text-[11px] opacity-85 mt-0.5" x-text="syncStatusDetail"></p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full font-bold uppercase text-[10px] shrink-0"
+                              :class="syncMode === 'cloud' ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white'"
+                              x-text="syncMode === 'cloud' ? 'CLOUD LIVE' : 'SHARED ROOM'"></span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Kode Ruang Sekolah / Sesi Bersama</label>
+                        <div class="flex gap-2">
+                            <input type="text" x-model="workspaceInput" placeholder="contoh: SMAK7-PENABUR" class="flex-1 py-2 px-3.5 rounded-xl border border-slate-200 text-sm font-semibold uppercase focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                            <button type="button" @click="applyWorkspaceCode()" class="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-semibold text-xs shadow-sm">
+                                Hubungkan Ruang
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-slate-600 leading-relaxed">
+                        <p class="font-bold text-slate-800">Cara Uji Coba Dua Perangkat (Siswa vs Guru):</p>
+                        <p>1. Buka halaman ini di <strong>Perangkat 1 (Siswa)</strong> dan <strong>Perangkat 2 (Guru/Admin)</strong> dengan kode ruang yang sama (default: <span class="font-mono font-bold text-slate-800">SMAK7-PENABUR</span>).</p>
+                        <p>2. Di <strong>Perangkat 1</strong>, pilih barang lalu ajukan klaim 2 langkah (ciri khusus + foto bukti). Status barang otomatis berubah menjadi <strong>Verifikasi Guru</strong>.</p>
+                        <p>3. Di <strong>Perangkat 2</strong>, klik tombol <strong>Panel Admin / Guru</strong>, masukkan kata sandi <span class="font-mono font-bold text-slate-800">12345</span>, lalu tekan <strong>Setujui Klaim</strong> atau <strong>Tolak Klaim</strong>.</p>
+                    </div>
+
+                    <div class="flex justify-end pt-2">
+                        <button type="button" @click="isSyncModalOpen = false" class="px-5 py-2 bg-slate-900 text-white rounded-xl font-semibold text-xs">
+                            Selesai
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ITEM DETAIL MODAL -->
+    <div x-cloak x-show="isDetailOpen" class="fixed inset-0 z-40 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div x-show="isDetailOpen" 
+             x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+             x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+             class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isDetailOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div x-show="isDetailOpen"
+                 x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                 x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100" x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                 class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-2xl">
+                
+                <template x-if="selectedItem">
+                    <div>
+                        <!-- Header / Image -->
+                        <div class="relative h-64 sm:h-72 bg-slate-900">
+                            <img :src="selectedItem.image" :alt="selectedItem.title" class="w-full h-full object-cover opacity-90">
+                            <button type="button" @click="isDetailOpen = false" class="absolute top-4 right-4 bg-slate-900/60 text-white hover:bg-slate-900 w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition-colors">
+                                <i class="fa-solid fa-xmark text-lg"></i>
+                            </button>
+                            
+                            <div class="absolute bottom-4 left-4 right-4 flex items-center justify-between">
+                                <span class="px-3 py-1 rounded-full text-xs font-bold shadow-md backdrop-blur-md text-white"
+                                      :class="selectedItem.type === 'lost' ? 'bg-rose-500' : 'bg-emerald-500'"
+                                      x-text="selectedItem.type === 'lost' ? 'BARANG HILANG' : 'BARANG DITEMUKAN'">
+                                </span>
+                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-white/90 text-slate-800 shadow-sm" x-text="selectedItem.category">
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Content Body -->
+                        <div class="p-6 space-y-6">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <h2 class="text-2xl font-bold text-slate-900" x-text="selectedItem.title"></h2>
+                                    <p class="text-xs text-slate-400 mt-1" x-text="'ID Laporan #' + selectedItem.id + ' • Dipublikasikan pada ' + formatDate(selectedItem.date)"></p>
+                                </div>
+                            </div>
+
+                            <!-- Grid Info Details -->
+                            <div class="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm">
+                                <div>
+                                    <span class="text-xs text-slate-400 font-semibold block uppercase">Lokasi Kejadian</span>
+                                    <span class="font-medium text-slate-800 flex items-center gap-1.5 mt-0.5">
+                                        <i class="fa-solid fa-location-dot text-orange-500"></i>
+                                        <span x-text="selectedItem.location"></span>
+                                    </span>
+                                </div>
+                                <div>
+                                    <span class="text-xs text-slate-400 font-semibold block uppercase">Status Saat Ini</span>
+                                    <span class="font-medium text-slate-800 flex items-center gap-1.5 mt-0.5">
+                                        <i class="fa-solid fa-circle text-[10px]" :class="selectedItem.status === 'Claimed' ? 'text-slate-400' : (selectedItem.status === 'Pending' ? 'text-amber-500' : 'text-emerald-500')"></i>
+                                        <span x-text="selectedItem.status === 'Claimed' ? 'Sudah Diklaim / Disetujui' : (selectedItem.status === 'Pending' ? 'Menunggu Verifikasi Guru' : 'Aktif mencari')"></span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Description -->
+                            <div>
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Deskripsi Detail</h4>
+                                <p class="text-slate-600 text-sm leading-relaxed" x-text="selectedItem.description"></p>
+                            </div>
+
+                            <!-- Contact info -->
+                            <div class="border-t border-slate-100 pt-4">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Kontak Pelapor</h4>
+                                <div class="flex items-center gap-3 text-sm text-slate-700 bg-orange-50/50 p-3 rounded-xl border border-orange-100">
+                                    <div class="w-8 h-8 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center font-bold">
+                                        <i class="fa-solid fa-user"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-semibold text-slate-900" x-text="selectedItem.contactName"></p>
+                                        <p class="text-xs text-slate-500" x-text="selectedItem.contactInfo"></p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Claim Workflow CTA -->
+                            <div class="border-t border-slate-100 pt-4">
+                                <template x-if="selectedItem.status !== 'Claimed' && selectedItem.status !== 'Pending'">
+                                    <button type="button" @click.stop="openClaimModal(selectedItem)" class="w-full py-3.5 px-4 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white font-semibold rounded-xl shadow-md hover:shadow-orange-200 transition-all text-sm flex items-center justify-center gap-2 cursor-pointer touch-manipulation">
+                                        <i class="fa-solid fa-hand-holding"></i>
+                                        <span>Klaim Barang Ini / Kirim Bukti Kepemilikan</span>
+                                    </button>
+                                </template>
+
+                                <template x-if="selectedItem.status === 'Pending'">
+                                    <div class="space-y-3">
+                                        <div class="bg-amber-50 text-amber-900 text-center py-3 px-4 rounded-xl font-medium text-sm border border-amber-200 flex items-center justify-center gap-2">
+                                            <i class="fa-solid fa-clock text-amber-600"></i>
+                                            <span>Klaim sedang dalam proses verifikasi oleh Guru / Admin.</span>
+                                        </div>
+                                        <template x-if="getClaimForItem(selectedItem.id)">
+                                            <div class="bg-amber-50/50 border border-amber-200 rounded-xl p-3.5 text-xs space-y-2">
+                                                <div class="flex items-center justify-between font-bold text-amber-900">
+                                                    <span class="flex items-center gap-1.5">
+                                                        <i class="fa-solid fa-shield-halved"></i>
+                                                        <span>Pengajuan Klaim Menunggu Persetujuan</span>
+                                                    </span>
+                                                    <span class="text-[11px] font-normal text-amber-700" x-text="getClaimForItem(selectedItem.id).dateSubmitted"></span>
+                                                </div>
+                                                <div class="flex gap-3 items-start bg-white/90 p-2.5 rounded-lg border border-amber-100">
+                                                    <img :src="getClaimForItem(selectedItem.id).proofImage" @click="openImagePreview(getClaimForItem(selectedItem.id).proofImage)" alt="Foto Bukti Klaim" class="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0 cursor-zoom-in">
+                                                    <div class="space-y-1 text-slate-700">
+                                                        <p><span class="font-semibold">Pengklaim:</span> <span x-text="getClaimForItem(selectedItem.id).fullName"></span></p>
+                                                        <p><span class="font-semibold">Ciri Khusus:</span> <span x-text="getClaimForItem(selectedItem.id).proofDetails"></span></p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                <template x-if="selectedItem.status === 'Claimed'">
+                                    <div class="space-y-3">
+                                        <div class="bg-slate-100 text-slate-700 text-center py-3 px-4 rounded-xl font-medium text-sm border border-slate-200 flex items-center justify-center gap-2">
+                                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                            <span>Barang ini telah diklaim dan disetujui oleh Guru.</span>
+                                        </div>
+                                        <template x-if="getClaimForItem(selectedItem.id)">
+                                            <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 text-xs space-y-2">
+                                                <div class="flex items-center justify-between font-bold text-emerald-800">
+                                                    <span class="flex items-center gap-1.5">
+                                                        <i class="fa-solid fa-shield-halved"></i>
+                                                        <span>Bukti Verifikasi 2-Langkah Terlampir</span>
+                                                    </span>
+                                                    <span class="text-[11px] font-normal text-emerald-700" x-text="getClaimForItem(selectedItem.id).dateSubmitted"></span>
+                                                </div>
+                                                <div class="flex gap-3 items-start bg-white/90 p-2.5 rounded-lg border border-emerald-100">
+                                                    <img :src="getClaimForItem(selectedItem.id).proofImage" @click="openImagePreview(getClaimForItem(selectedItem.id).proofImage)" alt="Foto Bukti Klaim" class="w-16 h-16 rounded-lg object-cover border border-slate-200 shrink-0 cursor-zoom-in">
+                                                    <div class="space-y-1 text-slate-700">
+                                                        <p><span class="font-semibold">Pengklaim:</span> <span x-text="getClaimForItem(selectedItem.id).fullName"></span></p>
+                                                        <p><span class="font-semibold">Ciri Khusus:</span> <span x-text="getClaimForItem(selectedItem.id).proofDetails"></span></p>
+                                                        <template x-if="getClaimForItem(selectedItem.id).extraNote">
+                                                            <p class="text-slate-500"><span class="font-semibold">Catatan:</span> <span x-text="getClaimForItem(selectedItem.id).extraNote"></span></p>
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- REPORT ITEM MODAL -->
+    <div x-cloak x-show="isReportOpen" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isReportOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-xl">
+                
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-900">Buat Laporan Barang</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Laporkan barang yang hilang atau Anda temukan di area sekolah.</p>
+                    </div>
+                    <button type="button" @click="isReportOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <!-- Report Item Form -->
+                <form @submit.prevent="submitReportForm()" class="p-6 space-y-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" @click="newReport.type = 'found'" :class="newReport.type === 'found' ? 'bg-emerald-50 border-emerald-500 text-emerald-700 font-bold' : 'bg-white border-slate-200 text-slate-600'" class="py-2.5 px-3 rounded-xl border text-xs flex items-center justify-center gap-2 transition-all">
+                            <i class="fa-solid fa-circle-check"></i> Barang Ditemukan
+                        </button>
+                        <button type="button" @click="newReport.type = 'lost'" :class="newReport.type === 'lost' ? 'bg-rose-50 border-rose-500 text-rose-700 font-bold' : 'bg-white border-slate-200 text-slate-600'" class="py-2.5 px-3 rounded-xl border text-xs flex items-center justify-center gap-2 transition-all">
+                            <i class="fa-solid fa-triangle-exclamation"></i> Barang Hilang
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Barang *</label>
+                            <input type="text" required x-model="newReport.title" placeholder="contoh: Botol Minum Biru" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kategori *</label>
+                            <select required x-model="newReport.category" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none bg-white">
+                                <option value="" disabled>Pilih Kategori</option>
+                                <template x-for="cat in categories" :key="cat">
+                                    <option :value="cat" x-text="cat"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Lokasi Kejadian *</label>
+                            <input type="text" required x-model="newReport.location" placeholder="contoh: Perpustakaan Lantai 1" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tanggal *</label>
+                            <input type="date" required x-model="newReport.date" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Deskripsi Barang *</label>
+                        <textarea required rows="2" x-model="newReport.description" placeholder="Jelaskan warna, merek, atau kondisi barang..." class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none"></textarea>
+                    </div>
+
+                    <!-- Photo Upload / Preset -->
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-slate-600 uppercase">Foto Barang</label>
+                        <div class="flex items-center gap-3">
+                            <img :src="newReport.image" alt="Preview" class="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0">
+                            <div class="flex-1 space-y-2">
+                                <input type="file" accept="image/*" @change="handleFileUpload($event)" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
+                                <select x-model="newReport.imagePreset" @change="updateReportImagePreview()" class="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 text-xs bg-slate-50">
+                                    <option value="electronics">Atau pilih ilustrasi: Elektronik</option>
+                                    <option value="bag">Atau pilih ilustrasi: Tas / Ransel</option>
+                                    <option value="keys">Atau pilih ilustrasi: Kunci / Dokumen</option>
+                                    <option value="clothing">Atau pilih ilustrasi: Pakaian / Jaket</option>
+                                    <option value="accessory">Atau pilih ilustrasi: Aksesori / Lainnya</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Pelapor *</label>
+                            <input type="text" required x-model="newReport.contactName" placeholder="Nama lengkap Anda" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kontak (Email / WA) *</label>
+                            <input type="text" required x-model="newReport.contactInfo" placeholder="0812xxx / email@sekolah.sch.id" class="w-full py-2 px-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
+                        <button type="button" @click="isReportOpen = false" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl font-medium">Batal</button>
+                        <button type="submit" class="px-5 py-2 text-sm bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-semibold shadow-md">Terbitkan Laporan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- CLAIM ITEM MODAL WORKFLOW (TWO-STEP VERIFICATION) -->
+    <div x-cloak x-show="isClaimOpen" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isClaimOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-lg">
+                
+                <!-- Modal Header -->
+                <div class="p-6 pb-4 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-900">Verifikasi Klaim Barang</h3>
+                        <p class="text-xs text-slate-500 mt-0.5" x-text="claimItem ? 'Mengklaim: ' + claimItem.title : ''"></p>
+                    </div>
+                    <button type="button" @click="isClaimOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <!-- Two-Step Progress Indicator -->
+                <div class="px-6 pt-4 pb-2 bg-slate-50/70 border-b border-slate-100">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <!-- Step 1 Pill -->
+                        <div class="flex items-center gap-2 flex-1">
+                            <div class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-colors"
+                                 :class="claimStep === 1 ? 'bg-orange-500 text-white shadow-sm' : 'bg-emerald-500 text-white'">
+                                <template x-if="claimStep === 1"><span>1</span></template>
+                                <template x-if="claimStep > 1"><i class="fa-solid fa-check"></i></template>
+                            </div>
+                            <div class="leading-tight">
+                                <span class="block font-bold" :class="claimStep === 1 ? 'text-orange-600' : 'text-emerald-700'">Langkah 1</span>
+                                <span class="text-[11px] text-slate-500">Identitas & Ciri Khusus</span>
+                            </div>
+                        </div>
+
+                        <!-- Connector Line -->
+                        <div class="h-0.5 w-6 sm:w-10 rounded-full transition-colors" :class="claimStep === 2 ? 'bg-orange-500' : 'bg-slate-200'"></div>
+
+                        <!-- Step 2 Pill -->
+                        <div class="flex items-center gap-2 flex-1 justify-end">
+                            <div class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-colors"
+                                 :class="claimStep === 2 ? 'bg-orange-500 text-white shadow-sm' : 'bg-slate-200 text-slate-500'">
+                                2
+                            </div>
+                            <div class="leading-tight">
+                                <span class="block font-bold" :class="claimStep === 2 ? 'text-orange-600' : 'text-slate-500'">Langkah 2</span>
+                                <span class="text-[11px] text-slate-500">Bukti Foto & Konfirmasi</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STEP 1: IDENTITAS & CIRI KHUSUS -->
+                <form x-show="claimStep === 1" @submit.prevent="goToClaimStep2()" class="p-6 space-y-4">
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-800 flex items-start gap-2.5">
+                        <i class="fa-solid fa-shield-halved text-amber-600 text-base mt-0.5"></i>
+                        <p class="leading-relaxed">Untuk mencegah klaim palsu atau iseng, harap lengkapi identitas Anda dan sebutkan ciri khusus barang yang tidak terlihat pada postingan.</p>
+                    </div>
+
+                    <!-- Full Name -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Lengkap Anda *</label>
+                        <input type="text" required x-model="claimForm.fullName" placeholder="contoh: Ahmad Dahlan (XI-1)" class="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                    </div>
+
+                    <!-- Contact Details -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kontak / NIS / Email / No. WhatsApp *</label>
+                        <input type="text" required x-model="claimForm.contactInfo" placeholder="contoh: NIS 20241102 / 081234567" class="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                    </div>
+
+                    <!-- Proof Description -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Bukti Kepemilikan & Detail Unik *</label>
+                        <textarea required rows="3" x-model="claimForm.proofDetails" placeholder="Jelaskan ciri khusus yang tidak dicantumkan di postingan (misal: 'Ada stiker biru kecil di belakang', 'Gantungan kunci berisi 3 kunci')..." class="w-full py-2.5 px-3.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none"></textarea>
+                    </div>
+
+                    <!-- Step 1 Actions -->
+                    <div class="pt-2 flex items-center justify-end gap-3">
+                        <button type="button" @click="isClaimOpen = false" class="px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100 rounded-xl font-medium transition-colors">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-5 py-2.5 text-sm bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-semibold shadow-md transition-all flex items-center gap-2">
+                            <span>Lanjut ke Bukti Foto</span>
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- STEP 2: UNGGAH BUKTI FOTO & KONFIRMASI KEJUJURAN -->
+                <form x-show="claimStep === 2" @submit.prevent="submitClaimForm()" class="p-6 space-y-4">
+                    <div class="bg-orange-50/80 border border-orange-200 rounded-xl p-3 text-xs text-orange-900 flex items-start gap-2.5">
+                        <i class="fa-solid fa-camera-retro text-orange-500 text-base mt-0.5"></i>
+                        <p class="leading-relaxed">Lampirkan foto bukti kepemilikan yang valid (contoh: foto lama bersama barang, foto layar kunci/wallpaper, nomor seri kotak pembelian, atau struk).</p>
+                    </div>
+
+                    <!-- File / Image Upload Box -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Unggah Foto Bukti Kepemilikan *</label>
+                        
+                        <!-- Dropzone when no photo uploaded yet -->
+                        <template x-if="!claimForm.proofImage">
+                            <div @dragover.prevent="isDraggingProof = true"
+                                 @dragleave.prevent="isDraggingProof = false"
+                                 @drop.prevent="handleClaimProofDrop($event)"
+                                 :class="isDraggingProof ? 'border-orange-500 bg-orange-50' : 'border-slate-300 bg-slate-50 hover:border-orange-400'"
+                                 class="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all relative">
+                                <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleClaimProofUpload($event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                                <div class="w-12 h-12 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center mx-auto mb-2.5 text-xl">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                </div>
+                                <p class="text-sm font-semibold text-slate-700">Pilih atau Seret Foto Bukti ke Sini</p>
+                                <p class="text-xs text-slate-400 mt-1">Mendukung JPG, PNG, atau WEBP</p>
+                            </div>
+                        </template>
+
+                        <!-- Live Image Preview when photo is uploaded -->
+                        <template x-if="claimForm.proofImage">
+                            <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-2.5">
+                                <div class="relative rounded-lg overflow-hidden bg-slate-900 h-44 flex items-center justify-center">
+                                    <img :src="claimForm.proofImage" alt="Pratinjau Bukti Kepemilikan" class="w-full h-full object-contain">
+                                </div>
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-emerald-700 font-semibold flex items-center gap-1.5">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        <span>Foto bukti siap dilampirkan</span>
+                                    </span>
+                                    <button type="button" @click="removeClaimProofImage()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg transition-colors flex items-center gap-1.5">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                        <span>Ganti / Hapus Foto</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Optional Additional Note / Link -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Catatan / Tautan Bukti Tambahan (Opsional)</label>
+                        <input type="text" x-model="claimForm.extraNote" placeholder="contoh: Nomor seri barang atau keterangan tambahan..." class="w-full py-2 px-3.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                    </div>
+
+                    <!-- Mandatory Honesty Declaration Checkbox -->
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors"
+                           :class="claimForm.honestyConfirmed ? 'bg-emerald-50/60 border-emerald-300' : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'">
+                        <input type="checkbox" x-model="claimForm.honestyConfirmed" class="mt-0.5 w-4 h-4 text-orange-500 border-slate-300 rounded focus:ring-orange-500">
+                        <span class="text-xs text-slate-700 leading-relaxed">
+                            Saya menyatakan bahwa barang ini benar milik saya dan bukti yang dilampirkan adalah asli. Saya bersedia melakukan verifikasi langsung saat serah terima.
+                        </span>
+                    </label>
+
+                    <!-- Step 2 Actions -->
+                    <div class="pt-2 flex items-center justify-between gap-3">
+                        <button type="button" @click="claimStep = 1" class="px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100 rounded-xl font-medium transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrow-left"></i>
+                            <span>Kembali</span>
+                        </button>
+                        <button type="submit" 
+                                :disabled="!claimForm.proofImage || !claimForm.honestyConfirmed"
+                                :class="(!claimForm.proofImage || !claimForm.honestyConfirmed) ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-orange-500 hover:bg-orange-600 text-white shadow-md'"
+                                class="px-5 py-2.5 text-sm rounded-xl font-semibold transition-all flex items-center gap-2">
+                            <i class="fa-solid fa-shield-check"></i>
+                            <span>Kirim Klaim Terverifikasi</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADMIN / GURU PASSWORD AUTH MODAL -->
+    <div x-cloak x-show="isAdminAuthOpen" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="admin-auth-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isAdminAuthOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-md">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-user-shield"></i>
+                        </div>
+                        <div>
+                            <h3 id="admin-auth-title" class="text-lg font-bold text-slate-900">Akses Panel Admin / Guru</h3>
+                            <p class="text-xs text-slate-500">Khusus guru piket dan petugas verifikasi sekolah.</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="isAdminAuthOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <form @submit.prevent="verifyAdminPassword()" class="p-6 space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Masukkan Kata Sandi Admin / Guru *</label>
+                        <div class="relative">
+                            <input :type="showAdminPassword ? 'text' : 'password'" 
+                                   x-model="adminPasswordInput" 
+                                   @input="adminAuthError = ''"
+                                   placeholder="Masukkan kata sandi..." 
+                                   class="w-full py-2.5 pl-4 pr-10 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                            <button type="button" @click="showAdminPassword = !showAdminPassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm">
+                                <i class="fa-solid" :class="showAdminPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                            </button>
+                        </div>
+                        <p x-show="adminAuthError" x-text="adminAuthError" class="text-xs text-rose-600 font-medium mt-1.5 flex items-center gap-1.5"></p>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-2">
+                        <button type="button" @click="isAdminAuthOpen = false" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl font-medium">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-5 py-2 text-sm bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold shadow-md flex items-center gap-2">
+                            <i class="fa-solid fa-unlock"></i>
+                            <span>Buka Panel Admin</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADMIN / GURU VERIFICATION PANEL MODAL -->
+    <div x-cloak x-show="isAdminPanelOpen" class="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="admin-panel-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm transition-opacity" @click="isAdminPanelOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-3 sm:p-6 text-left">
+            <div class="relative transform overflow-hidden rounded-2xl bg-slate-50 shadow-2xl transition-all w-full max-w-4xl border border-slate-200">
+                
+                <!-- Top Admin Panel Header -->
+                <div class="bg-slate-900 text-white p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-400 flex items-center justify-center text-xl shrink-0">
+                            <i class="fa-solid fa-shield-check"></i>
+                        </div>
+                        <div>
+                            <h3 id="admin-panel-title" class="text-lg sm:text-xl font-bold">Panel Verifikasi Admin / Guru</h3>
+                            <p class="text-xs text-slate-300">Periksa bukti kepemilikan siswa sebelum menyetujui atau menolak klaim barang.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 self-end sm:self-auto">
+                        <button type="button" @click="logoutAdmin()" class="px-3.5 py-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                            <span>Keluar Mode Admin</span>
+                        </button>
+                        <button type="button" @click="isAdminPanelOpen = false" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-xmark text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sub-navigation Tabs inside Admin Panel -->
+                <div class="bg-white border-b border-slate-200 px-5 sm:px-6 pt-3 flex items-center gap-4">
+                    <button type="button" @click="adminPanelTab = 'pending'" 
+                            :class="adminPanelTab === 'pending' ? 'border-orange-500 text-orange-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                            class="pb-3 border-b-2 text-sm transition-colors flex items-center gap-2">
+                        <span>Menunggu Persetujuan</span>
+                        <span class="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-bold" x-text="pendingClaims.length"></span>
+                    </button>
+                    <button type="button" @click="adminPanelTab = 'history'" 
+                            :class="adminPanelTab === 'history' ? 'border-orange-500 text-orange-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                            class="pb-3 border-b-2 text-sm transition-colors flex items-center gap-2">
+                        <span>Riwayat Verifikasi</span>
+                        <span class="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-700 font-semibold" x-text="reviewedClaims.length"></span>
+                    </button>
+                </div>
+
+                <!-- Panel Body -->
+                <div class="p-5 sm:p-6 max-h-[72vh] overflow-y-auto custom-scrollbar space-y-4">
+                    
+                    <!-- TAB 1: MENUNGGU PERSETUJUAN -->
+                    <template x-if="adminPanelTab === 'pending'">
+                        <div class="space-y-4">
+                            <template x-if="pendingClaims.length === 0">
+                                <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                                    <div class="w-14 h-14 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">
+                                        <i class="fa-solid fa-clipboard-check"></i>
+                                    </div>
+                                    <h4 class="font-bold text-slate-800">Tidak Ada Klaim Menunggu</h4>
+                                    <p class="text-xs text-slate-500 mt-1">Semua pengajuan klaim siswa telah selesai diverifikasi.</p>
+                                </div>
+                            </template>
+
+                            <template x-for="claim in pendingClaims" :key="claim.id">
+                                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                                    <!-- Claim Card Header -->
+                                    <div class="bg-amber-50/70 border-b border-amber-100 px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <div class="flex items-center gap-2 font-bold text-amber-900">
+                                            <span class="px-2 py-0.5 rounded bg-amber-200/80 text-amber-950" x-text="'ID Barang #' + claim.itemId"></span>
+                                            <span>•</span>
+                                            <span x-text="'Diajukan pada ' + claim.dateSubmitted"></span>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 font-bold text-[11px]">
+                                            Menunggu Verifikasi Guru
+                                        </span>
+                                    </div>
+
+                                    <!-- Claim Details Grid -->
+                                    <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+                                        <!-- Left: Item & Student Info -->
+                                        <div class="lg:col-span-6 space-y-4">
+                                            <!-- Item Summary -->
+                                            <div class="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                                                <img :src="getItemImage(claim.itemId)" alt="Foto Barang" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0">
+                                                <div class="min-w-0">
+                                                    <span class="text-[11px] font-bold uppercase tracking-wider text-orange-600">Barang yang Diklaim</span>
+                                                    <h4 class="font-bold text-slate-900 text-base truncate" x-text="claim.itemTitle"></h4>
+                                                    <p class="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                                                        <i class="fa-solid fa-location-dot text-orange-500"></i>
+                                                        <span x-text="getItemLocation(claim.itemId)"></span>
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <!-- Student Identity -->
+                                            <div class="space-y-2 text-xs">
+                                                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                                                    <span class="text-slate-400 font-semibold uppercase">Nama Siswa / Pengklaim</span>
+                                                    <span class="font-bold text-slate-900 text-sm" x-text="claim.fullName"></span>
+                                                </div>
+                                                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                                                    <span class="text-slate-400 font-semibold uppercase">Kontak / NIS / Email</span>
+                                                    <span class="font-medium text-slate-800" x-text="claim.contactInfo"></span>
+                                                </div>
+                                                <div class="pt-1">
+                                                    <span class="text-slate-400 font-semibold uppercase block mb-1">Langkah 1 — Ciri Khusus / Bukti Deskripsi</span>
+                                                    <p class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed" x-text="claim.proofDetails"></p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Right: Step 2 Photo Proof & Actions -->
+                                        <div class="lg:col-span-6 flex flex-col justify-between space-y-4">
+                                            <div>
+                                                <span class="text-xs text-slate-400 font-semibold uppercase block mb-1.5">Langkah 2 — Foto Bukti Kepemilikan (Klik untuk perbesar)</span>
+                                                <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 h-44 flex items-center justify-center group cursor-zoom-in"
+                                                     @click="openImagePreview(claim.proofImage)">
+                                                    <img :src="claim.proofImage" alt="Bukti Kepemilikan Siswa" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300">
+                                                    <div class="absolute bottom-2 right-2 bg-slate-900/75 text-white text-[11px] px-2.5 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1.5">
+                                                        <i class="fa-solid fa-magnifying-glass-plus"></i>
+                                                        <span>Perbesar Foto</span>
+                                                    </div>
+                                                </div>
+                                                <template x-if="claim.extraNote">
+                                                    <p class="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                                                        <span class="font-semibold text-slate-800">Catatan Tambahan:</span> <span x-text="claim.extraNote"></span>
+                                                    </p>
+                                                </template>
+                                            </div>
+
+                                            <!-- Approve / Decline Buttons -->
+                                            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                                                <button type="button" @click="declineClaim(claim.id)" class="py-2.5 px-4 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-2">
+                                                    <i class="fa-solid fa-xmark"></i>
+                                                    <span>Tolak Klaim</span>
+                                                </button>
+                                                <button type="button" @click="approveClaim(claim.id)" class="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm text-xs sm:text-sm transition-colors flex items-center justify-center gap-2">
+                                                    <i class="fa-solid fa-check"></i>
+                                                    <span>Setujui Klaim</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- TAB 2: RIWAYAT VERIFIKASI -->
+                    <template x-if="adminPanelTab === 'history'">
+                        <div class="space-y-3">
+                            <template x-if="reviewedClaims.length === 0">
+                                <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                                    <p class="text-xs text-slate-500">Belum ada riwayat klaim yang disetujui atau ditolak.</p>
+                                </div>
+                            </template>
+                            <template x-for="claim in reviewedClaims" :key="claim.id">
+                                <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                                    <div class="flex items-center gap-3">
+                                        <img :src="claim.proofImage || getItemImage(claim.itemId)" @click="openImagePreview(claim.proofImage)" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0 cursor-zoom-in">
+                                        <div>
+                                            <p class="font-bold text-slate-900 text-sm" x-text="claim.itemTitle"></p>
+                                            <p class="text-slate-500" x-text="'Pengklaim: ' + claim.fullName + ' • ' + claim.contactInfo"></p>
+                                            <p class="text-[11px] text-slate-400 mt-0.5" x-text="'Diverifikasi: ' + (claim.reviewedAt || claim.dateSubmitted)"></p>
+                                        </div>
+                                    </div>
+                                    <span class="px-3 py-1 rounded-full font-bold shrink-0"
+                                          :class="claim.decision === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'"
+                                          x-text="claim.decision === 'approved' ? 'Disetujui Guru' : 'Ditolak Guru'"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FULLSCREEN PROOF IMAGE PREVIEW MODAL -->
+    <div x-cloak x-show="previewImage" class="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4" @click="previewImage = ''">
+        <button type="button" @click="previewImage = ''" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+        <img :src="previewImage" alt="Pratinjau Penuh" class="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain" @click.stop>
+    </div>
+
+    <!-- Define Alpine State synchronously BEFORE loading Alpine.js -->
+    <script>
+        function lostAndFoundApp() {
+            const defaultItems = [
+                {
+                    id: 101,
+                    title: 'Apple AirPods Pro Gen 2',
+                    type: 'found',
+                    category: 'Elektronik',
+                    status: 'Pending',
+                    date: '2026-12-01',
+                    location: 'Perpustakaan Pusat, Meja Belajar 14',
+                    description: 'Ditemukan casing pengisi daya warna putih dengan stiker kecil di bagian belakang.',
+                    contactName: 'Pos Layanan Perpustakaan',
+                    contactInfo: 'perpus-layanan@sekolah.sch.id',
+                    image: 'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=600&q=80'
+                },
+                {
+                    id: 102,
+                    title: 'Ransel Hitam North Face',
+                    type: 'lost',
+                    category: 'Pakaian & Aksesori',
+                    status: 'Lost',
+                    date: '2026-12-02',
+                    location: 'Kantin Gedung Utama',
+                    description: 'Berisi buku catatan pelajaran dan tempat pensil biru tua. Sangat dibutuhkan untuk persiapan ujian!',
+                    contactName: 'Budi Kurniawan',
+                    contactInfo: 'budi.kurniawan@siswa.sch.id',
+                    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=600&q=80'
+                },
+                {
+                    id: 103,
+                    title: 'Map Dokumen & Kartu Pelajar',
+                    type: 'found',
+                    category: 'Dokumen & Kartu',
+                    status: 'Found',
+                    date: '2026-11-30',
+                    location: 'Koridor Lantai 2',
+                    description: 'Map plastik bening berisi berkas fotokopi dan kartu pelajar atas nama siswi kelas XI.',
+                    contactName: 'Petugas Piket',
+                    contactInfo: 'piket@sekolah.sch.id',
+                    image: 'https://images.unsplash.com/photo-1582139329536-e7284fece509?auto=format&fit=crop&w=600&q=80'
+                },
+                {
+                    id: 104,
+                    title: 'Kotak Pensil & Kalkulator Ilmiah Casio',
+                    type: 'lost',
+                    category: 'Alat Tulis',
+                    status: 'Lost',
+                    date: '2026-12-02',
+                    location: 'Laboratorium Fisika',
+                    description: 'Kalkulator ilmiah Casio fx-991EX warna hitam dengan label nama di bagian penutup belakang.',
+                    contactName: 'Siti Rahma',
+                    contactInfo: 'siti.rahma@siswa.sch.id',
+                    image: 'https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?auto=format&fit=crop&w=600&q=80'
+                },
+                {
+                    id: 105,
+                    title: 'Botol Minum Stainless Steel',
+                    type: 'found',
+                    category: 'Lainnya',
+                    status: 'Found',
+                    date: '2026-12-03',
+                    location: 'Lapangan Basket Indoor',
+                    description: 'Botol Hydro Flask warna hijau zaitun dengan beberapa stiker di bagian bawah.',
+                    contactName: 'Dewi Lestari',
+                    contactInfo: 'dewi.lestari@siswa.sch.id',
+                    image: 'https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=600&q=80'
+                }
+            ];
+
+            const defaultClaims = [
+                {
+                    id: 9001,
+                    itemId: 101,
+                    itemTitle: 'Apple AirPods Pro Gen 2',
+                    fullName: 'Kevin Wijaya (XI-2)',
+                    contactInfo: 'NIS 20241108 • 0812-8890-1122',
+                    proofDetails: 'Di bagian belakang casing ada stiker bulat kecil bergambar astronot, dan nama perangkat Bluetooth di HP saya muncul sebagai "AirPods Kevin".',
+                    proofImage: 'https://images.unsplash.com/photo-1588423771073-b8903fbb85b5?auto=format&fit=crop&w=600&q=80',
+                    extraNote: 'Nomor seri kotak pembelian: H39K82LPQ1',
+                    dateSubmitted: '3 Desember 2026',
+                    decision: 'pending',
+                    reviewedAt: ''
+                }
+            ];
+
+            return {
+                activeTab: 'all',
+                searchQuery: '',
+                selectedCategory: 'All',
+                selectedStatus: 'All',
+                selectedDateRange: 'All',
+                sortBy: 'newest',
+                categories: ['Elektronik', 'Alat Tulis', 'Dokumen & Kartu', 'Pakaian & Aksesori', 'Lainnya'],
+
+                toasts: [],
+                isDetailOpen: false,
+                selectedItem: null,
+                isReportOpen: false,
+                isClaimOpen: false,
+                claimItem: null,
+                claimStep: 1,
+                isDraggingProof: false,
+
+                // Admin / Guru State
+                isAdminAuthenticated: false,
+                isAdminAuthOpen: false,
+                isAdminPanelOpen: false,
+                isSyncModalOpen: false,
+                adminPanelTab: 'pending',
+                adminPasswordInput: '',
+                adminAuthError: '',
+                showAdminPassword: false,
+                previewImage: '',
+
+                // Real-time Two-Device Sync State
+                workspaceCode: 'SMAK7-PENABUR',
+                workspaceInput: 'SMAK7-PENABUR',
+                syncMode: 'room_live',
+                syncStatusDetail: 'Sinkronisasi real-time aktif pada ruang SMAK7-PENABUR.',
+                unsubscribeCloud: null,
+                isApplyingRemoteState: false,
+
+                newReport: {
+                    type: 'found',
+                    title: '',
+                    category: '',
+                    date: new Date().toISOString().split('T')[0],
+                    location: '',
+                    description: '',
+                    imagePreset: 'electronics',
+                    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+                    contactName: '',
+                    contactInfo: ''
+                },
+
+                claimForm: {
+                    fullName: '',
+                    contactInfo: '',
+                    proofDetails: '',
+                    proofImage: '',
+                    extraNote: '',
+                    honestyConfirmed: false
+                },
+
+                presetImages: {
+                    electronics: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+                    clothing: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=600&q=80',
+                    keys: 'https://images.unsplash.com/photo-1582139329536-e7284fece509?auto=format&fit=crop&w=600&q=80',
+                    bag: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=600&q=80',
+                    accessory: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80'
+                },
+
+                items: JSON.parse(JSON.stringify(defaultItems)),
+                userReports: [],
+                userClaims: JSON.parse(JSON.stringify(defaultClaims)),
+
+                init() {
+                    try {
+                        const savedRoom = localStorage.getItem('aksenfound_active_room_v1');
+                        if (savedRoom) {
+                            this.workspaceCode = savedRoom;
+                            this.workspaceInput = savedRoom;
+                        }
+                    } catch (e) {}
+
+                    this.loadRoomState(this.workspaceCode);
+                    this.connectRealtimeSync(this.workspaceCode);
+
+                    window.addEventListener('aksen-cloud-ready', () => {
+                        this.connectRealtimeSync(this.workspaceCode);
+                    });
+
+                    window.addEventListener('storage', (event) => {
+                        if (event.key === this.getRoomStorageKey(this.workspaceCode) && event.newValue) {
+                            try {
+                                const parsed = JSON.parse(event.newValue);
+                                this.applyRemotePayload(parsed);
+                            } catch (e) {}
+                        }
+                    });
+                },
+
+                getRoomStorageKey(code) {
+                    return `aksenfound_room_state_${code}`;
+                },
+
+                loadRoomState(code) {
+                    try {
+                        const raw = localStorage.getItem(this.getRoomStorageKey(code));
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            this.items = Array.isArray(parsed.items) && parsed.items.length ? parsed.items : JSON.parse(JSON.stringify(defaultItems));
+                            this.userReports = Array.isArray(parsed.userReports) ? parsed.userReports : [];
+                            this.userClaims = Array.isArray(parsed.userClaims) ? parsed.userClaims : JSON.parse(JSON.stringify(defaultClaims));
+                        } else {
+                            this.items = JSON.parse(JSON.stringify(defaultItems));
+                            this.userReports = [];
+                            this.userClaims = JSON.parse(JSON.stringify(defaultClaims));
+                            this.saveState(false);
+                        }
+                    } catch (e) {
+                        this.items = JSON.parse(JSON.stringify(defaultItems));
+                        this.userReports = [];
+                        this.userClaims = JSON.parse(JSON.stringify(defaultClaims));
+                    }
+                },
+
+                applyRemotePayload(data) {
+                    if (!data) return;
+                    this.isApplyingRemoteState = true;
+                    try {
+                        if (Array.isArray(data.items) && data.items.length > 0) {
+                            this.items = data.items;
+                        }
+                        if (Array.isArray(data.userReports)) {
+                            this.userReports = data.userReports;
+                        }
+                        if (Array.isArray(data.userClaims)) {
+                            this.userClaims = data.userClaims;
+                        }
+                        if (this.selectedItem) {
+                            const updatedSelected = this.items.find(i => i.id === this.selectedItem.id);
+                            if (updatedSelected) {
+                                this.selectedItem = { ...updatedSelected };
+                            }
+                        }
+                        try {
+                            localStorage.setItem(this.getRoomStorageKey(this.workspaceCode), JSON.stringify({
+                                items: this.items,
+                                userReports: this.userReports,
+                                userClaims: this.userClaims,
+                                updatedAt: data.updatedAt || Date.now()
+                            }));
+                        } catch (e) {}
+                    } finally {
+                        this.isApplyingRemoteState = false;
+                    }
+                },
+
+                connectRealtimeSync(code) {
+                    if (typeof this.unsubscribeCloud === 'function') {
+                        this.unsubscribeCloud();
+                        this.unsubscribeCloud = null;
+                    }
+
+                    const bridge = window.__AKSEN_CLOUD__;
+                    if (bridge && bridge.enabled) {
+                        this.syncMode = 'cloud';
+                        this.syncStatusDetail = `Terhubung langsung ke Cloud Firestore pada ruang "${code}". Perubahan langsung tampil di perangkat lain.`;
+                        this.unsubscribeCloud = bridge.subscribeRoom(
+                            code,
+                            (remoteData) => {
+                                this.applyRemotePayload(remoteData);
+                            },
+                            () => {
+                                this.syncMode = 'room_live';
+                                this.syncStatusDetail = `Ruang "${code}" berjalan dalam mode lokal sinkron.`;
+                            }
+                        );
+                        bridge.publishRoom(code, {
+                            items: this.items,
+                            userReports: this.userReports,
+                            userClaims: this.userClaims
+                        }).catch(() => {});
+                    } else {
+                        this.syncMode = 'room_live';
+                        this.syncStatusDetail = `Ruang "${code}" aktif untuk sinkronisasi instan antar-tab/perangkat.`;
+                    }
+                },
+
+                applyWorkspaceCode() {
+                    const cleaned = (this.workspaceInput || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+                    if (!cleaned) {
+                        this.showToast('Masukkan kode ruang yang valid (contoh: SMAK7-PENABUR).', 'warning');
+                        return;
+                    }
+                    this.workspaceCode = cleaned;
+                    this.workspaceInput = cleaned;
+                    try {
+                        localStorage.setItem('aksenfound_active_room_v1', cleaned);
+                    } catch (e) {}
+                    this.loadRoomState(cleaned);
+                    this.connectRealtimeSync(cleaned);
+                    this.isSyncModalOpen = false;
+                    this.showToast(`Terhubung ke ruang sinkronisasi "${cleaned}"!`, 'success');
+                },
+
+                saveState(pushCloud = true) {
+                    if (this.isApplyingRemoteState) return;
+                    const payload = {
+                        items: this.items,
+                        userReports: this.userReports,
+                        userClaims: this.userClaims,
+                        updatedAt: Date.now()
+                    };
+                    try {
+                        localStorage.setItem(this.getRoomStorageKey(this.workspaceCode), JSON.stringify(payload));
+                    } catch (e) {}
+
+                    if (pushCloud && window.__AKSEN_CLOUD__ && window.__AKSEN_CLOUD__.enabled) {
+                        window.__AKSEN_CLOUD__.publishRoom(this.workspaceCode, payload).catch(() => {});
+                    }
+                },
+
+                resetDemoData() {
+                    this.items = JSON.parse(JSON.stringify(defaultItems));
+                    this.userReports = [];
+                    this.userClaims = JSON.parse(JSON.stringify(defaultClaims));
+                    this.saveState(true);
+                    this.showToast('Data contoh berhasil dipulihkan dan disinkronkan!', 'info');
+                },
+
+                // Computed Admin Claims Lists
+                get pendingClaims() {
+                    return this.userClaims.filter(c => c.decision === 'pending');
+                },
+
+                get pendingClaimsCount() {
+                    return this.pendingClaims.length;
+                },
+
+                get reviewedClaims() {
+                    return this.userClaims.filter(c => c.decision === 'approved' || c.decision === 'declined');
+                },
+
+                // Computed / Filtered Data
+                get filteredItems() {
+                    return this.items.filter(item => {
+                        if (this.activeTab === 'lost' && item.type !== 'lost') return false;
+                        if (this.activeTab === 'found' && item.type !== 'found') return false;
+
+                        if (this.selectedCategory !== 'All' && item.category !== this.selectedCategory) return false;
+
+                        if (this.selectedStatus !== 'All') {
+                            if (this.selectedStatus === 'Lost' && item.type !== 'lost') return false;
+                            if (this.selectedStatus === 'Found' && (item.type !== 'found' || item.status === 'Claimed' || item.status === 'Pending')) return false;
+                            if (this.selectedStatus === 'Pending' && item.status !== 'Pending') return false;
+                            if (this.selectedStatus === 'Claimed' && item.status !== 'Claimed') return false;
+                        }
+
+                        if (this.selectedDateRange !== 'All') {
+                            const itemDate = new Date(item.date);
+                            const today = new Date();
+                            const diffDays = (today - itemDate) / (1000 * 60 * 60 * 24);
+
+                            if (this.selectedDateRange === 'today' && diffDays > 1) return false;
+                            if (this.selectedDateRange === 'week' && diffDays > 7) return false;
+                            if (this.selectedDateRange === 'month' && diffDays > 30) return false;
+                        }
+
+                        if (this.searchQuery.trim() !== '') {
+                            const query = this.searchQuery.toLowerCase();
+                            const matchTitle = item.title.toLowerCase().includes(query);
+                            const matchDesc = item.description.toLowerCase().includes(query);
+                            const matchLoc = item.location.toLowerCase().includes(query);
+                            const matchCat = item.category.toLowerCase().includes(query);
+
+                            if (!matchTitle && !matchDesc && !matchLoc && !matchCat) return false;
+                        }
+
+                        return true;
+                    }).sort((a, b) => {
+                        if (this.sortBy === 'newest') return new Date(b.date) - new Date(a.date);
+                        if (this.sortBy === 'oldest') return new Date(a.date) - new Date(b.date);
+                        return 0;
+                    });
+                },
+
+                // Helper Functions
+                hasActiveFilters() {
+                    return this.selectedCategory !== 'All' || this.selectedStatus !== 'All' || this.selectedDateRange !== 'All';
+                },
+
+                clearFilters() {
+                    this.searchQuery = '';
+                    this.selectedCategory = 'All';
+                    this.selectedStatus = 'All';
+                    this.selectedDateRange = 'All';
+                },
+
+                formatDate(dateStr) {
+                    if (!dateStr) return '';
+                    const options = { day: 'numeric', month: 'long', year: 'numeric' };
+                    return new Date(dateStr).toLocaleDateString('id-ID', options);
+                },
+
+                // Modal Actions
+                openDetailModal(item) {
+                    this.selectedItem = item;
+                    this.isDetailOpen = true;
+                },
+
+                openReportModal() {
+                    this.isReportOpen = true;
+                },
+
+                openClaimModal(item) {
+                    if (!item) return;
+                    this.claimItem = { ...item };
+                    this.claimStep = 1;
+                    this.isDraggingProof = false;
+                    this.claimForm = {
+                        fullName: '',
+                        contactInfo: '',
+                        proofDetails: '',
+                        proofImage: '',
+                        extraNote: '',
+                        honestyConfirmed: false
+                    };
+                    this.isDetailOpen = false;
+                    this.isReportOpen = false;
+                    this.$nextTick(() => {
+                        this.isClaimOpen = true;
+                    });
+                },
+
+                goToClaimStep2() {
+                    if (!this.claimForm.fullName.trim() || !this.claimForm.contactInfo.trim() || !this.claimForm.proofDetails.trim()) {
+                        this.showToast('Harap lengkapi seluruh kolom pada Langkah 1 terlebih dahulu.', 'warning');
+                        return;
+                    }
+                    this.claimStep = 2;
+                },
+
+                handleClaimProofUpload(event) {
+                    const file = event.target.files[0];
+                    this.processClaimProofFile(file);
+                },
+
+                handleClaimProofDrop(event) {
+                    this.isDraggingProof = false;
+                    const file = event.dataTransfer.files[0];
+                    this.processClaimProofFile(file);
+                },
+
+                processClaimProofFile(file) {
+                    if (!file) return;
+                    if (!file.type.startsWith('image/')) {
+                        this.showToast('Format file harus berupa gambar (JPG, PNG, atau WEBP).', 'warning');
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        this.claimForm.proofImage = e.target.result;
+                        this.showToast('Foto bukti kepemilikan berhasil diunggah!', 'success');
+                    };
+                    reader.readAsDataURL(file);
+                },
+
+                removeClaimProofImage() {
+                    this.claimForm.proofImage = '';
+                },
+
+                getClaimForItem(itemId) {
+                    return this.userClaims.find(c => c.itemId === itemId && c.decision !== 'declined') || null;
+                },
+
+                getItemImage(itemId) {
+                    const item = this.items.find(i => i.id === itemId);
+                    return item ? item.image : this.presetImages.accessory;
+                },
+
+                getItemLocation(itemId) {
+                    const item = this.items.find(i => i.id === itemId);
+                    return item ? item.location : 'Area Sekolah';
+                },
+
+                openImagePreview(src) {
+                    if (!src) return;
+                    this.previewImage = src;
+                },
+
+                // Admin / Guru Authentication & Verification Actions
+                handleAdminButtonClick() {
+                    if (this.isAdminAuthenticated) {
+                        this.isAdminPanelOpen = true;
+                    } else {
+                        this.adminPasswordInput = '';
+                        this.adminAuthError = '';
+                        this.showAdminPassword = false;
+                        this.isAdminAuthOpen = true;
+                    }
+                },
+
+                verifyAdminPassword() {
+                    if (this.adminPasswordInput.trim() === '12345') {
+                        this.isAdminAuthenticated = true;
+                        this.isAdminAuthOpen = false;
+                        this.adminPasswordInput = '';
+                        this.adminAuthError = '';
+                        this.adminPanelTab = 'pending';
+                        this.isAdminPanelOpen = true;
+                        this.showToast('Berhasil masuk ke Panel Admin / Guru!', 'success');
+                    } else {
+                        this.adminAuthError = 'Kata sandi salah! Silakan masukkan kata sandi admin yang benar.';
+                        this.showToast('Kata sandi Admin / Guru tidak valid.', 'error');
+                    }
+                },
+
+                logoutAdmin() {
+                    this.isAdminAuthenticated = false;
+                    this.isAdminPanelOpen = false;
+                    this.showToast('Anda telah keluar dari Mode Admin / Guru.', 'info');
+                },
+
+                approveClaim(claimId) {
+                    const claim = this.userClaims.find(c => c.id === claimId);
+                    if (!claim) return;
+
+                    claim.decision = 'approved';
+                    claim.reviewedAt = new Date().toLocaleDateString('id-ID', {
+                        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                    });
+
+                    const targetItem = this.items.find(i => i.id === claim.itemId);
+                    if (targetItem) {
+                        targetItem.status = 'Claimed';
+                    }
+
+                    this.saveState(true);
+                    this.showToast(`Klaim oleh ${claim.fullName} untuk "${claim.itemTitle}" telah DISETUJUI.`, 'success');
+                },
+
+                declineClaim(claimId) {
+                    const claim = this.userClaims.find(c => c.id === claimId);
+                    if (!claim) return;
+
+                    claim.decision = 'declined';
+                    claim.reviewedAt = new Date().toLocaleDateString('id-ID', {
+                        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                    });
+
+                    const targetItem = this.items.find(i => i.id === claim.itemId);
+                    if (targetItem) {
+                        targetItem.status = targetItem.type === 'lost' ? 'Lost' : 'Found';
+                    }
+
+                    this.saveState(true);
+                    this.showToast(`Klaim oleh ${claim.fullName} ditolak. Status barang dikembalikan menjadi aktif.`, 'warning');
+                },
+
+                updateReportImagePreview() {
+                    this.newReport.image = this.presetImages[this.newReport.imagePreset] || this.presetImages.electronics;
+                },
+
+                handleFileUpload(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            this.newReport.image = e.target.result;
+                            this.showToast('Foto berhasil diunggah!', 'success');
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                },
+
+                // Form Submissions
+                submitReportForm() {
+                    const createdItem = {
+                        id: Date.now(),
+                        title: this.newReport.title,
+                        type: this.newReport.type,
+                        category: this.newReport.category,
+                        status: this.newReport.type === 'lost' ? 'Lost' : 'Found',
+                        date: this.newReport.date,
+                        location: this.newReport.location,
+                        description: this.newReport.description,
+                        contactName: this.newReport.contactName,
+                        contactInfo: this.newReport.contactInfo,
+                        image: this.newReport.image
+                    };
+
+                    this.items.unshift(createdItem);
+                    this.userReports.unshift(createdItem);
+                    this.saveState(true);
+
+                    this.isReportOpen = false;
+                    this.showToast(`Laporan barang ${createdItem.type === 'lost' ? 'hilang' : 'ditemukan'} berhasil diterbitkan!`, 'success');
+
+                    this.newReport.title = '';
+                    this.newReport.description = '';
+                    this.newReport.location = '';
+                },
+
+                submitClaimForm() {
+                    if (!this.claimItem) return;
+                    if (!this.claimForm.proofImage || !this.claimForm.honestyConfirmed) {
+                        this.showToast('Harap unggah foto bukti kepemilikan dan centang pernyataan kejujuran.', 'warning');
+                        return;
+                    }
+
+                    const claimRecord = {
+                        id: Date.now(),
+                        itemId: this.claimItem.id,
+                        itemTitle: this.claimItem.title,
+                        fullName: this.claimForm.fullName,
+                        contactInfo: this.claimForm.contactInfo,
+                        proofDetails: this.claimForm.proofDetails,
+                        proofImage: this.claimForm.proofImage,
+                        extraNote: this.claimForm.extraNote,
+                        dateSubmitted: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+                        decision: 'pending',
+                        reviewedAt: ''
+                    };
+
+                    const target = this.items.find(i => i.id === this.claimItem.id);
+                    if (target) {
+                        target.status = 'Pending';
+                    }
+
+                    this.userClaims.unshift(claimRecord);
+                    this.saveState(true);
+                    this.isClaimOpen = false;
+
+                    this.showToast(`Klaim untuk ${this.claimItem.title} berhasil dikirim dan menunggu verifikasi Guru!`, 'info');
+
+                    this.claimStep = 1;
+                    this.claimForm = {
+                        fullName: '',
+                        contactInfo: '',
+                        proofDetails: '',
+                        proofImage: '',
+                        extraNote: '',
+                        honestyConfirmed: false
+                    };
+                },
+
+                // Notification Toast System
+                showToast(message, type = 'info') {
+                    const id = Date.now();
+                    this.toasts.push({ id, message, type, visible: true });
+
+                    setTimeout(() => {
+                        const toast = this.toasts.find(t => t.id === id);
+                        if (toast) toast.visible = false;
+                    }, 4000);
+                }
+            };
+        }
+    </script>
+
+    <!-- Alpine.js loaded synchronously after lostAndFoundApp() is defined -->
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+
+    <!-- Non-blocking Firebase Firestore Real-Time Sync Bridge -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        (async function initCloudBridge() {
+            try {
+                const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+                if (!rawConfig) return;
+
+                const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+                if (!firebaseConfig || !firebaseConfig.projectId) return;
+
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'aksenfound-default';
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                window.__AKSEN_CLOUD__ = {
+                    enabled: true,
+                    subscribeRoom(roomCode, onRemoteUpdate, onError) {
+                        if (!auth.currentUser) return () => {};
+                        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'aksenfound_rooms', roomCode);
+                        return onSnapshot(roomRef, (snap) => {
+                            if (snap.exists()) {
+                                onRemoteUpdate(snap.data());
+                            }
+                        }, (err) => {
+                            if (onError) onError(err);
+                        });
+                    },
+                    async publishRoom(roomCode, payload) {
+                        if (!auth.currentUser) return false;
+                        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'aksenfound_rooms', roomCode);
+                        const body = { ...payload, updatedAt: Date.now() };
+                        try {
+                            await updateDoc(roomRef, body);
+                        } catch (e) {
+                            await setDoc(roomRef, body, { merge: true });
+                        }
+                        return true;
+                    }
+                };
+
+                window.dispatchEvent(new Event('aksen-cloud-ready'));
+            } catch (err) {
+                console.warn('Cloud sync berjalan dalam mode ruang lokal:', err);
+            }
+        })();
+    </script>
+</body>
+</html>
